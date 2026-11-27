@@ -1,4 +1,10 @@
-import type { EcotingDB, Order, User, WasteCategory } from '../types/ecoting';
+import type {
+  DeliverySettings,
+  EcotingDB,
+  Order,
+  User,
+  WasteCategory,
+} from '../types/ecoting';
 
 export const WASTE_CATEGORIES: WasteCategory[] = [
   { id: 0, name: 'Botol plastik', defaultPrice: 3500, shortDesc: 'PET bersih tanpa tutup' },
@@ -50,6 +56,12 @@ export function seedDatabase(): EcotingDB {
         jarak: 0.8,
         rs: 4.8,
         rn: 127,
+        pengiriman: {
+          terimaAntar: true,
+          terimaJemput: true,
+          ongkirJemput: 3000,
+          catatan: 'Senin–Sabtu 08.00–17.00 · Area Tembalang',
+        },
       },
       {
         id: 'u3',
@@ -65,6 +77,12 @@ export function seedDatabase(): EcotingDB {
         jarak: 1.6,
         rs: 4.5,
         rn: 64,
+        pengiriman: {
+          terimaAntar: true,
+          terimaJemput: true,
+          ongkirJemput: 3000,
+          catatan: 'Setiap hari 07.30–16.30',
+        },
       },
     ],
     orders: [],
@@ -100,6 +118,13 @@ export function loadDatabase(): EcotingDB {
           }
           if (u.role === 'pengepul' && !u.usaha) {
             u.usaha = u.nama;
+          }
+          if (u.role === 'pengepul' && !u.pengiriman) {
+            u.pengiriman = {
+              terimaAntar: true,
+              terimaJemput: true,
+              ongkirJemput: PICKUP_FEE,
+            };
           }
           if (!u.bank) u.bank = '';
           if (!u.rek) u.rek = '';
@@ -150,6 +175,29 @@ export function getAcceptedCategoryIds(pengepul: User): number[] {
     }
   });
   return ids;
+}
+
+export function getDeliverySettings(pengepul: User): DeliverySettings {
+  return {
+    terimaAntar: pengepul.pengiriman?.terimaAntar ?? true,
+    terimaJemput: pengepul.pengiriman?.terimaJemput ?? true,
+    ongkirJemput: pengepul.pengiriman?.ongkirJemput ?? PICKUP_FEE,
+    catatan: pengepul.pengiriman?.catatan,
+  };
+}
+
+export function formatDeliverySummary(pengepul: User): string {
+  const cfg = getDeliverySettings(pengepul);
+  const parts: string[] = [];
+  if (cfg.terimaAntar) parts.push('Antar sendiri');
+  if (cfg.terimaJemput) {
+    parts.push(
+      cfg.ongkirJemput > 0
+        ? `Dijemput (${formatRupiah(cfg.ongkirJemput)})`
+        : 'Dijemput (Gratis)',
+    );
+  }
+  return parts.length ? parts.join(' · ') : 'Antar sendiri';
 }
 
 export function getOrderUnitPrice(order: Order): number {

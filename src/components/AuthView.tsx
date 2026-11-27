@@ -95,6 +95,11 @@ export const AuthView: React.FC<AuthViewProps> = ({
             jarak: +(0.5 + Math.random() * 2.5).toFixed(1),
             rs: 0,
             rn: 0,
+            pengiriman: {
+              terimaAntar: true,
+              terimaJemput: true,
+              ongkirJemput: 3000,
+            },
           }
         : {}),
     };

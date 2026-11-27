@@ -14,10 +14,11 @@ import {
 } from 'lucide-react';
 import type { DepositMethod, Order, SortOrder, User } from '../types/ecoting';
 import {
-  PICKUP_FEE,
   WASTE_CATEGORIES,
+  formatDeliverySummary,
   formatRupiah,
   getAcceptedCategoryIds,
+  getDeliverySettings,
   getDisplayName,
   getPengepulRating,
   getUserOrders,
@@ -128,6 +129,14 @@ export const CollectorDashboard: React.FC<CollectorDashboardProps> = ({
     [users, selectedPengepulId],
   );
 
+  const selectedDelivery = useMemo(
+    () =>
+      selectedPengepul
+        ? getDeliverySettings(selectedPengepul)
+        : { terimaAntar: true, terimaJemput: true, ongkirJemput: 3000 },
+    [selectedPengepul],
+  );
+
   const acceptedIds = useMemo(
     () => (selectedPengepul ? getAcceptedCategoryIds(selectedPengepul) : []),
     [selectedPengepul],
@@ -160,9 +169,10 @@ export const CollectorDashboard: React.FC<CollectorDashboardProps> = ({
       onToast('Pengepul ini belum mengatur harga');
       return;
     }
+    const cfg = getDeliverySettings(pengepul);
     setSelectedPengepulId(pengepul.id);
     setWeights({});
-    setMethod('Antar sendiri');
+    setMethod(cfg.terimaAntar ? 'Antar sendiri' : 'Dijemput');
     setPickupAddress(user.alamat || '');
     setActiveModal('detailPengepul');
   };
@@ -180,11 +190,20 @@ export const CollectorDashboard: React.FC<CollectorDashboardProps> = ({
       onToast('Isi berat minimal satu jenis sampah');
       return;
     }
+    if (method === 'Dijemput' && !selectedDelivery.terimaJemput) {
+      onToast('Pengepul ini hanya melayani antar sendiri');
+      return;
+    }
+    if (method === 'Antar sendiri' && !selectedDelivery.terimaAntar) {
+      onToast('Pengepul ini hanya melayani penjemputan');
+      return;
+    }
     if (method === 'Dijemput' && !pickupAddress.trim()) {
       onToast('Isi alamat penjemputan');
       return;
     }
-    if (method === 'Dijemput' && user.saldo < PICKUP_FEE) {
+    const pickupFee = selectedDelivery.ongkirJemput;
+    if (method === 'Dijemput' && pickupFee > 0 && user.saldo < pickupFee) {
       onToast('Saldo belum cukup untuk ongkir');
       return;
     }
@@ -202,7 +221,7 @@ export const CollectorDashboard: React.FC<CollectorDashboardProps> = ({
       est: item.kg * item.price,
       metode: method,
       alamat: method === 'Dijemput' ? pickupAddress.trim() : '',
-      ongkir: idx === 0 && method === 'Dijemput' ? PICKUP_FEE : 0,
+      ongkir: idx === 0 && method === 'Dijemput' ? pickupFee : 0,
       status: 'Menunggu',
       tgl: today,
     }));
@@ -572,8 +591,7 @@ export const CollectorDashboard: React.FC<CollectorDashboardProps> = ({
                         </span>
                       </div>
                       <p className="text-[11px] font-medium text-[#2c5232] dark:text-[#a8c7af] truncate mt-0.5 font-mono-num">
-                        {(p.jarak ?? 1.0).toFixed(1)} km dari lokasi anda · ongkir jemput{' '}
-                        {formatRupiah(PICKUP_FEE)}
+                        {(p.jarak ?? 1.0).toFixed(1)} km · {formatDeliverySummary(p)}
                       </p>
                     </div>
                   </button>
@@ -614,9 +632,14 @@ export const CollectorDashboard: React.FC<CollectorDashboardProps> = ({
                   {getDisplayName(selectedPengepul)}
                 </h3>
                 <p className="text-[11px] text-[#2c5232] dark:text-[#a8c7af] font-mono-num">
-                  {(selectedPengepul.jarak ?? 1.0).toFixed(1)} km dari lokasi anda · ongkir jemput{' '}
-                  {formatRupiah(PICKUP_FEE)}
+                  {(selectedPengepul.jarak ?? 1.0).toFixed(1)} km ·{' '}
+                  {formatDeliverySummary(selectedPengepul)}
                 </p>
+                {selectedDelivery.catatan && (
+                  <p className="text-[11px] text-[#3a5c3f] dark:text-[#8eb096] truncate mt-0.5">
+                    {selectedDelivery.catatan}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -734,27 +757,47 @@ export const CollectorDashboard: React.FC<CollectorDashboardProps> = ({
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
+                disabled={!selectedDelivery.terimaJemput}
                 onClick={() => setMethod('Dijemput')}
-                className={`min-h-[54px] rounded-2xl border-2 px-3 py-2 text-sm font-extrabold transition-colors ${
+                className={`min-h-[58px] rounded-2xl border-2 px-3 py-2 text-center transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
                   method === 'Dijemput'
                     ? 'border-[#0f7a35] bg-white dark:bg-[#234529] text-[#0f7a35] dark:text-white shadow-sm'
                     : 'border-transparent bg-[#e9f1e8] dark:bg-[#1a2b1f] text-[#102916] dark:text-[#a8c7af]'
                 }`}
               >
-                Dijemput
+                <span className="block text-sm font-extrabold">Dijemput</span>
+                <span className="block text-[11px] font-semibold opacity-80 font-mono-num">
+                  {selectedDelivery.terimaJemput
+                    ? selectedDelivery.ongkirJemput > 0
+                      ? `Ongkir ${formatRupiah(selectedDelivery.ongkirJemput)}`
+                      : 'Gratis ongkir'
+                    : 'Tidak tersedia'}
+                </span>
               </button>
               <button
                 type="button"
+                disabled={!selectedDelivery.terimaAntar}
                 onClick={() => setMethod('Antar sendiri')}
-                className={`min-h-[54px] rounded-2xl border-2 px-3 py-2 text-sm font-extrabold transition-colors ${
+                className={`min-h-[58px] rounded-2xl border-2 px-3 py-2 text-center transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
                   method === 'Antar sendiri'
                     ? 'border-[#0f7a35] bg-white dark:bg-[#234529] text-[#0f7a35] dark:text-white shadow-sm'
                     : 'border-transparent bg-[#e9f1e8] dark:bg-[#1a2b1f] text-[#102916] dark:text-[#a8c7af]'
                 }`}
               >
-                Antar Sendiri
+                <span className="block text-sm font-extrabold">Antar Sendiri</span>
+                <span className="block text-[11px] font-semibold opacity-80">
+                  {selectedDelivery.terimaAntar
+                    ? 'Gratis ongkir'
+                    : 'Tidak tersedia'}
+                </span>
               </button>
             </div>
+
+            {selectedDelivery.catatan && (
+              <p className="text-xs font-medium text-[#2c5232] dark:text-[#a8c7af] bg-[#e9f1e8] dark:bg-[#1a2b1f] rounded-xl px-3.5 py-2">
+                Info pengepul: {selectedDelivery.catatan}
+              </p>
+            )}
 
             {method === 'Dijemput' && (
               <div>
@@ -790,7 +833,11 @@ export const CollectorDashboard: React.FC<CollectorDashboardProps> = ({
               {method === 'Dijemput' && (
                 <div className="flex justify-between">
                   <span>Ongkir (Dibayar Pengumpul)</span>
-                  <span className="font-mono-num">-{formatRupiah(PICKUP_FEE)}</span>
+                  <span className="font-mono-num">
+                    {selectedDelivery.ongkirJemput > 0
+                      ? `-${formatRupiah(selectedDelivery.ongkirJemput)}`
+                      : 'Gratis'}
+                  </span>
                 </div>
               )}
               <div className="pt-2 border-t border-black/15 dark:border-white/15 flex justify-between text-sm font-extrabold">
@@ -799,7 +846,10 @@ export const CollectorDashboard: React.FC<CollectorDashboardProps> = ({
                   {formatRupiah(
                     Math.max(
                       0,
-                      estimatedTotal - (method === 'Dijemput' ? PICKUP_FEE : 0),
+                      estimatedTotal -
+                        (method === 'Dijemput'
+                          ? selectedDelivery.ongkirJemput
+                          : 0),
                     ),
                   )}
                 </span>

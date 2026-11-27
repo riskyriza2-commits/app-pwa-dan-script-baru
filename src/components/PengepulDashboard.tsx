@@ -5,11 +5,21 @@ import {
   Star,
   Leaf,
   Wallet,
+  Truck,
+  Footprints,
 } from 'lucide-react';
-import type { LedgerAccountKey, LedgerEntry, Order, User } from '../types/ecoting';
+import type {
+  DeliverySettings,
+  LedgerAccountKey,
+  LedgerEntry,
+  Order,
+  User,
+} from '../types/ecoting';
 import {
   WASTE_CATEGORIES,
+  formatDeliverySummary,
   formatRupiah,
+  getDeliverySettings,
   getDisplayName,
   getOrderUnitPrice,
   getPengepulRating,
@@ -23,13 +33,16 @@ interface PengepulDashboardProps {
   user: User;
   users: User[];
   orders: Order[];
-  activeModal: 'none' | 'kelola' | 'buku' | 'verifikasi';
-  setActiveModal: (modal: 'none' | 'kelola' | 'buku' | 'verifikasi') => void;
+  activeModal: 'none' | 'kelola' | 'pengiriman' | 'buku' | 'verifikasi';
+  setActiveModal: (
+    modal: 'none' | 'kelola' | 'pengiriman' | 'buku' | 'verifikasi',
+  ) => void;
   verifyingOrderId: number | null;
   setVerifyingOrderId: (id: number | null) => void;
   onOpenHistory: () => void;
   onOpenReceipt: (orderId: number) => void;
   onSavePrices: (newPrices: number[]) => void;
+  onSaveDeliverySettings: (settings: DeliverySettings) => void;
   onApproveOrder: (orderId: number, finalWeight: number) => void;
   onRejectOrder: (orderId: number) => void;
   onToast: (msg: string) => void;
@@ -55,6 +68,7 @@ export const PengepulDashboard: React.FC<PengepulDashboardProps> = ({
   onOpenHistory,
   onOpenReceipt,
   onSavePrices,
+  onSaveDeliverySettings,
   onApproveOrder,
   onRejectOrder,
   onToast,
@@ -91,6 +105,23 @@ export const PengepulDashboard: React.FC<PengepulDashboardProps> = ({
           String((prices[idx] || 0) > 0 ? prices[idx] : cat.defaultPrice),
         ),
       );
+    }
+  }, [activeModal, user]);
+
+  // Opsi Pengiriman state
+  const currentDelivery = useMemo(() => getDeliverySettings(user), [user]);
+  const [terimaAntar, setTerimaAntar] = useState(true);
+  const [terimaJemput, setTerimaJemput] = useState(true);
+  const [ongkirInput, setOngkirInput] = useState('3000');
+  const [catatanInput, setCatatanInput] = useState('');
+
+  useEffect(() => {
+    if (activeModal === 'pengiriman') {
+      const cfg = getDeliverySettings(user);
+      setTerimaAntar(cfg.terimaAntar);
+      setTerimaJemput(cfg.terimaJemput);
+      setOngkirInput(String(cfg.ongkirJemput));
+      setCatatanInput(cfg.catatan || '');
     }
   }, [activeModal, user]);
 
@@ -182,6 +213,30 @@ export const PengepulDashboard: React.FC<PengepulDashboardProps> = ({
         ? `${activeCount} jenis sampah aktif. Harga disimpan`
         : 'Semua jenis dinonaktifkan',
     );
+  };
+
+  const handleSaveDelivery = () => {
+    if (!terimaAntar && !terimaJemput) {
+      onToast('Aktifkan minimal satu opsi pengiriman');
+      return;
+    }
+    const parsedOngkir =
+      ongkirInput.trim() === '' ? 0 : parseInt(ongkirInput, 10);
+    if (terimaJemput && (Number.isNaN(parsedOngkir) || parsedOngkir < 0)) {
+      onToast('Tarif ongkir jemput tidak valid');
+      return;
+    }
+
+    const nextSettings: DeliverySettings = {
+      terimaAntar,
+      terimaJemput,
+      ongkirJemput: terimaJemput ? parsedOngkir : currentDelivery.ongkirJemput,
+      catatan: catatanInput.trim() || undefined,
+    };
+
+    onSaveDeliverySettings(nextSettings);
+    setActiveModal('none');
+    onToast('Opsi pengiriman berhasil disimpan');
   };
 
   const handleApprove = () => {
@@ -308,6 +363,36 @@ export const PengepulDashboard: React.FC<PengepulDashboardProps> = ({
             <span className="text-xs md:text-sm font-extrabold tracking-wide text-[#102916] dark:text-white uppercase leading-snug">
               BUKU BESAR
             </span>
+          </button>
+        </div>
+
+        {/* Opsi Pengiriman Bar */}
+        <div className="rounded-2xl bg-[#eef3ed] dark:bg-[#1b3121] border border-[#c8dac6] dark:border-[#2d4d35] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-white dark:bg-[#15211a] border border-[#6ca068]/60 flex items-center justify-center text-[#0f7a35] dark:text-[#6ee7a0] shrink-0">
+              <Truck className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold text-[#102916] dark:text-white">
+                Opsi Pengiriman
+              </p>
+              <p className="text-[11px] font-semibold text-[#3a5c3f] dark:text-[#93a89b] truncate">
+                {formatDeliverySummary(user)}
+              </p>
+              {currentDelivery.catatan && (
+                <p className="text-[11px] text-[#4b6e50] dark:text-[#8eb096] truncate">
+                  {currentDelivery.catatan}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setActiveModal('pengiriman')}
+            className="min-h-[38px] rounded-full bg-[#4b8b42] hover:bg-[#3b7533] text-white px-4 py-1.5 text-xs font-extrabold transition-colors whitespace-nowrap shrink-0"
+          >
+            Atur Pengiriman
           </button>
         </div>
 
@@ -445,6 +530,108 @@ export const PengepulDashboard: React.FC<PengepulDashboardProps> = ({
               className="w-56 min-h-[44px] rounded-full bg-[#4b8b42] hover:bg-[#3b7533] text-white font-extrabold text-sm transition-colors"
             >
               Simpan perubahan
+            </button>
+          </div>
+        </div>
+      </DrawerModal>
+
+      {/* Modal: Opsi Pengiriman */}
+      <DrawerModal
+        open={activeModal === 'pengiriman'}
+        onClose={() => setActiveModal('none')}
+        title="Opsi Pengiriman"
+        subtitle="Atur metode pengiriman yang tersedia untuk pengumpul serta tarif penjemputan."
+        maxWidthClass="md:max-w-md"
+      >
+        <div className="space-y-3.5">
+          <label className="rounded-2xl bg-[#e9f1e8] dark:bg-[#1a2b1f] border border-[#5f8f5b]/60 p-3.5 flex items-start gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={terimaAntar}
+              onChange={(e) => setTerimaAntar(e.target.checked)}
+              className="mt-1 w-4 h-4 accent-[#0f7a35] rounded shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <Footprints className="w-4 h-4 text-[#0f7a35] dark:text-[#6ee7a0]" />
+                <span className="text-sm font-extrabold">
+                  Antar Sendiri (Drop-off)
+                </span>
+              </div>
+              <p className="text-xs opacity-80 mt-0.5">
+                Pengumpul mengantar sampah langsung ke lokasi pengepul tanpa biaya ongkir.
+              </p>
+            </div>
+          </label>
+
+          <div className="rounded-2xl bg-[#e9f1e8] dark:bg-[#1a2b1f] border border-[#5f8f5b]/60 p-3.5 space-y-3">
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={terimaJemput}
+                onChange={(e) => setTerimaJemput(e.target.checked)}
+                className="mt-1 w-4 h-4 accent-[#0f7a35] rounded shrink-0"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <Truck className="w-4 h-4 text-[#0f7a35] dark:text-[#6ee7a0]" />
+                  <span className="text-sm font-extrabold">
+                    Dijemput Kurir (Pick-up)
+                  </span>
+                </div>
+                <p className="text-xs opacity-80 mt-0.5">
+                  Pengepul menjemput sampah ke alamat pengumpul dengan tarif ongkir per transaksi.
+                </p>
+              </div>
+            </label>
+
+            <div className="pl-7 space-y-1">
+              <label
+                htmlFor="ongkir-jemput-input"
+                className="block text-xs font-bold"
+              >
+                Tarif ongkir jemput (Rp)
+              </label>
+              <input
+                id="ongkir-jemput-input"
+                type="number"
+                min="0"
+                step="500"
+                disabled={!terimaJemput}
+                value={ongkirInput}
+                onChange={(e) => setOngkirInput(e.target.value)}
+                className="w-full min-h-[40px] rounded-full border border-[#4d7c49] bg-white dark:bg-[#15211a] px-4 py-1.5 text-sm font-mono-num disabled:opacity-45 focus:outline-2 focus:outline-[#0f7a35]"
+              />
+              <p className="text-[11px] opacity-75">
+                Isi 0 untuk memberikan layanan gratis ongkir jemput.
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="catatan-pengiriman-input"
+              className="block text-xs font-bold mb-1.5"
+            >
+              Catatan / jadwal pengambilan (opsional)
+            </label>
+            <input
+              id="catatan-pengiriman-input"
+              type="text"
+              value={catatanInput}
+              onChange={(e) => setCatatanInput(e.target.value)}
+              placeholder="Contoh: Senin–Sabtu 08.00–17.00 · Area Tembalang"
+              className="w-full min-h-[42px] rounded-xl border border-[#4d7c49] bg-[#e9f1e8] dark:bg-[#15211a] px-3.5 py-2 text-xs sm:text-sm focus:outline-2 focus:outline-[#0f7a35]"
+            />
+          </div>
+
+          <div className="pt-2 flex justify-center">
+            <button
+              type="button"
+              onClick={handleSaveDelivery}
+              className="w-60 min-h-[44px] rounded-full bg-[#4b8b42] hover:bg-[#3b7533] text-white font-extrabold text-sm transition-colors"
+            >
+              Simpan opsi pengiriman
             </button>
           </div>
         </div>

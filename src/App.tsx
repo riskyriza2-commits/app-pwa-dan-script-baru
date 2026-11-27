@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Home, User as UserIcon } from 'lucide-react';
-import type { EcotingDB, Order, User } from './types/ecoting';
+import type { DeliverySettings, EcotingDB, Order, User } from './types/ecoting';
 import {
   formatRupiah,
   getOrderUnitPrice,
@@ -68,7 +68,7 @@ export default function App() {
     | 'panduan'
   >('none');
   const [pengepulModal, setPengepulModal] = useState<
-    'none' | 'kelola' | 'buku' | 'verifikasi'
+    'none' | 'kelola' | 'pengiriman' | 'buku' | 'verifikasi'
   >('none');
   const [verifyingOrderId, setVerifyingOrderId] = useState<number | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -186,6 +186,16 @@ export default function App() {
       ...prev,
       users: prev.users.map((u) =>
         u.id === currentUser.id ? { ...u, harga: newPrices } : u,
+      ),
+    }));
+  };
+
+  const handleSaveDeliverySettings = (settings: DeliverySettings) => {
+    if (!currentUser) return;
+    updateDb((prev) => ({
+      ...prev,
+      users: prev.users.map((u) =>
+        u.id === currentUser.id ? { ...u, pengiriman: settings } : u,
       ),
     }));
   };
@@ -369,6 +379,7 @@ export default function App() {
                 onOpenHistory={() => setHistoryOpen(true)}
                 onOpenReceipt={(id) => setReceiptOrderId(id)}
                 onSavePrices={handleSavePengepulPrices}
+                onSaveDeliverySettings={handleSaveDeliverySettings}
                 onApproveOrder={handleApproveOrder}
                 onRejectOrder={handleRejectOrder}
                 onToast={showToast}

@@ -15,6 +15,13 @@ export interface WasteCategory {
   shortDesc: string;
 }
 
+export interface DeliverySettings {
+  terimaAntar: boolean;
+  terimaJemput: boolean;
+  ongkirJemput: number;
+  catatan?: string;
+}
+
 export interface User {
   id: string;
   nama: string;
@@ -30,6 +37,7 @@ export interface User {
   jarak?: number;
   rs?: number;
   rn?: number;
+  pengiriman?: DeliverySettings;
 }
 
 export interface Order {
